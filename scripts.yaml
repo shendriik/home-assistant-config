@@ -170,7 +170,7 @@ request_open_valve_1:
         entity_id: input_boolean.leak_detected
         state: 'on'
       sequence:
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         data:
           title: Запрещено
           message: Невозможно открыть холодную воду в состоянии "Авария"
@@ -181,7 +181,7 @@ request_open_valve_1:
         entity_id: input_boolean.valve_1_state_unknown
         state: 'on'
       sequence:
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         data:
           title: Требуется проверка
           message: Состояние холодной воды не подтверждено. Для безопасного восстановления сначала закройте кран.
@@ -191,7 +191,7 @@ request_open_valve_1:
       - condition: template
         value_template: "{{ not is_state('timer.valve_1_timer', 'idle') }}"
       sequence:
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         data:
           title: Команда отклонена
           message: Кран холодной воды уже выполняет операцию. Дождитесь завершения таймера.
@@ -202,14 +202,14 @@ request_open_valve_1:
         entity_id: input_boolean.valve_1_state
         state: 'on'
       sequence:
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         data:
           title: Без изменений
           message: Холодная вода уже открыта
     default:
     - action: script.start_opening_valve_1
       data: {}
-    - action: persistent_notification.create
+    - action: script.send_alert_notification
       data:
         title: Ручное управление
         message: Производится открытие холодной воды
@@ -223,7 +223,7 @@ request_close_valve_1:
       - condition: template
         value_template: "{{ not is_state('timer.valve_1_timer', 'idle') }}"
       sequence:
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         data:
           title: Команда отклонена
           message: Кран холодной воды уже выполняет операцию. Дождитесь завершения таймера.
@@ -237,14 +237,14 @@ request_close_valve_1:
         entity_id: input_boolean.valve_1_state_unknown
         state: 'off'
       sequence:
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         data:
           title: Без изменений
           message: Холодная вода уже перекрыта
     default:
     - action: script.start_closing_valve_1
       data: {}
-    - action: persistent_notification.create
+    - action: script.send_alert_notification
       data:
         title: Ручное управление
         message: Производится закрытие холодной воды
@@ -279,7 +279,7 @@ request_open_valve_2:
         entity_id: input_boolean.leak_detected
         state: 'on'
       sequence:
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         data:
           title: Запрещено
           message: Невозможно открыть горячую воду в состоянии "Авария"
@@ -290,7 +290,7 @@ request_open_valve_2:
         entity_id: input_boolean.valve_2_state_unknown
         state: 'on'
       sequence:
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         data:
           title: Требуется проверка
           message: Состояние горячей воды не подтверждено. Для безопасного восстановления сначала закройте кран.
@@ -300,7 +300,7 @@ request_open_valve_2:
       - condition: template
         value_template: "{{ not is_state('timer.valve_2_timer', 'idle') }}"
       sequence:
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         data:
           title: Команда отклонена
           message: Кран горячей воды уже выполняет операцию. Дождитесь завершения таймера.
@@ -311,14 +311,14 @@ request_open_valve_2:
         entity_id: input_boolean.valve_2_state
         state: 'on'
       sequence:
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         data:
           title: Без изменений
           message: Горячая вода уже открыта
     default:
     - action: script.start_opening_valve_2
       data: {}
-    - action: persistent_notification.create
+    - action: script.send_alert_notification
       data:
         title: Ручное управление
         message: Производится открытие горячей воды
@@ -332,7 +332,7 @@ request_close_valve_2:
       - condition: template
         value_template: "{{ not is_state('timer.valve_2_timer', 'idle') }}"
       sequence:
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         data:
           title: Команда отклонена
           message: Кран горячей воды уже выполняет операцию. Дождитесь завершения таймера.
@@ -346,14 +346,14 @@ request_close_valve_2:
         entity_id: input_boolean.valve_2_state_unknown
         state: 'off'
       sequence:
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         data:
           title: Без изменений
           message: Горячая вода уже перекрыта
     default:
     - action: script.start_closing_valve_2
       data: {}
-    - action: persistent_notification.create
+    - action: script.send_alert_notification
       data:
         title: Ручное управление
         message: Производится закрытие горячей воды
@@ -421,3 +421,57 @@ request_toggle_all_valves:
     else:
     - action: script.request_open_all_valves
       data: {}
+
+send_alert_notification:
+  alias: Send alert notification
+  description: Отправляет persistent notification и проговаривает тот же текст через Алису.
+  mode: queued
+  max: 10
+  fields:
+    title:
+      name: Заголовок
+      required: true
+      selector:
+        text: {}
+    message:
+      name: Сообщение
+      required: true
+      selector:
+        text: {}
+  sequence:
+  - action: persistent_notification.create
+    data:
+      title: '{{ title }}'
+      message: '{{ message }}'
+  - action: script.turn_on
+    target:
+      entity_id: script.alice_alert_queue
+    data:
+      variables:
+        title: '{{ title }}'
+        message: '{{ message }}'
+
+
+alice_alert_queue:
+  alias: Alice alert queue
+  description: Очередь голосовых уведомлений Алисы.
+  mode: queued
+  max: 20
+  fields:
+    title:
+      name: Заголовок
+      required: true
+      selector:
+        text: {}
+    message:
+      name: Сообщение
+      required: true
+      selector:
+        text: {}
+  sequence:
+  - action: notify.alice_alert
+    data:
+      message: '{{ message }}'
+  - delay:
+      seconds: >-
+        {{ [20, [4, ((message | default("") | string | length) / 12) | round(0, "ceil") | int] | max] | min }}

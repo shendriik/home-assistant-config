@@ -14,6 +14,17 @@ script: !include scripts.yaml
 scene: !include scenes.yaml
 yandex_smart_home: !include yandex_smart_home.yaml
 
+notify:
+  - name: alice_alert
+    platform: yandex_station
+    data:
+      entity_id:
+        - media_player.yandex_station_m01majj00df2jk
+        - media_player.yandex_station_ff98f010f1335bacbee97412
+      media_content_id: >-
+        {{ message }}
+      media_content_type: text
+
 
 
 binary_sensor:

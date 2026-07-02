@@ -34,7 +34,7 @@
         data: {}
         target:
           entity_id: switch.led1
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         metadata: {}
         data:
           message: Холодная вода открыта
@@ -64,7 +64,7 @@
         data: {}
         target:
           entity_id: switch.led1
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         metadata: {}
         data:
           title: Кран закрыт
@@ -85,7 +85,7 @@
       data: {}
       target:
         entity_id: switch.led1
-    - action: persistent_notification.create
+    - action: script.send_alert_notification
       metadata: {}
       data:
         title: Предупреждение
@@ -152,13 +152,13 @@
       data: {}
       target:
         entity_id: timer.leak_alarm_notification_timer
-    - action: persistent_notification.create
+    - action: script.send_alert_notification
       metadata: {}
       data:
         title: Протечка устранена
         message: Система переведена в дежурный режим работы, можно открыть краны
     else:
-    - action: persistent_notification.create
+    - action: script.send_alert_notification
       metadata: {}
       data:
         title: Запрещено
@@ -290,7 +290,7 @@
       metadata: {}
       data: {}
     alias: Close valve 2 if accidentally opened
-  - action: persistent_notification.create
+  - action: script.send_alert_notification
     metadata: {}
     data:
       title: Протечка
@@ -319,7 +319,7 @@
     data: {}
     target:
       entity_id: switch.led7
-  - action: persistent_notification.create
+  - action: script.send_alert_notification
     metadata: {}
     data:
       message: Датчики зафиксировали протечку
@@ -361,7 +361,7 @@
         data: {}
         target:
           entity_id: switch.led2
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         metadata: {}
         data:
           message: Горачая вода открыта
@@ -391,7 +391,7 @@
         data: {}
         target:
           entity_id: switch.led2
-      - action: persistent_notification.create
+      - action: script.send_alert_notification
         metadata: {}
         data:
           title: Кран закрыт
@@ -412,7 +412,7 @@
       data: {}
       target:
         entity_id: switch.led2
-    - action: persistent_notification.create
+    - action: script.send_alert_notification
       metadata: {}
       data:
         title: Предупреждение
