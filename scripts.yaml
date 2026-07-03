@@ -469,9 +469,17 @@ alice_alert_queue:
       selector:
         text: {}
   sequence:
-  - action: notify.alice_alert
-    data:
-      message: '{{ message }}'
-  - delay:
-      seconds: >-
-        {{ [20, [4, ((message | default("") | string | length) / 12) | round(0, "ceil") | int] | max] | min }}
+    - action: notify.alice_alert
+      data:
+        message: "{{ message }}"
+    - wait_template: >
+        {{ is_state('camera.yandex_station_m01majj00df2jk_lyrics', 'streaming') }}
+      timeout:
+        seconds: 2
+      continue_on_timeout: false
+    - wait_template: >
+        {{ is_state('camera.yandex_station_m01majj00df2jk_lyrics', 'idle') }}
+      timeout: "00:00:10"
+      continue_on_timeout: true
+    - delay:
+        milliseconds: 10
