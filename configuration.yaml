@@ -20,7 +20,6 @@ notify:
     data:
       entity_id:
         - media_player.yandex_station_m01majj00df2jk
-        - media_player.yandex_station_ff98f010f1335bacbee97412
       media_content_id: >-
         {{ message }}
       media_content_type: text
@@ -288,3 +287,10 @@ climate:
             {% else %}
               3
             {% endif %}
+
+template:
+  - sensor:
+      - name: "Alice State"
+        unique_id: alice_state
+        state: >
+          {{ state_attr('media_player.yandex_station_m01majj00df2jk', 'alice_state') }}
