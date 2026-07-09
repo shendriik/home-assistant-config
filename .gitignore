@@ -3,5 +3,6 @@
 !scripts.yaml
 !configuration.yaml
 !automations.yaml
+!notification_messages.yaml
 !packages/
 !packages/helpers.yaml

@@ -172,8 +172,7 @@ request_open_valve_1:
       sequence:
       - action: script.send_alert_notification
         data:
-          title: Запрещено
-          message: Невозможно открыть холодную воду в состоянии "Авария"
+          notification_id: valve_1_open_forbidden_in_alarm
       - stop: Невозможно открыть холодную воду в состоянии "Авария"
         error: false
     - conditions:
@@ -183,8 +182,7 @@ request_open_valve_1:
       sequence:
       - action: script.send_alert_notification
         data:
-          title: Требуется проверка
-          message: Состояние холодной воды не подтверждено. Для безопасного восстановления сначала закройте кран.
+          notification_id: valve_1_unknown_open_requires_close
       - stop: Состояние холодной воды не подтверждено
         error: false
     - conditions:
@@ -193,8 +191,7 @@ request_open_valve_1:
       sequence:
       - action: script.send_alert_notification
         data:
-          title: Команда отклонена
-          message: Кран холодной воды уже выполняет операцию. Дождитесь завершения таймера.
+          notification_id: valve_1_operation_in_progress
       - stop: Кран холодной воды уже выполняет операцию
         error: false
     - conditions:
@@ -204,15 +201,13 @@ request_open_valve_1:
       sequence:
       - action: script.send_alert_notification
         data:
-          title: Без изменений
-          message: Холодная вода уже открыта
+          notification_id: valve_1_already_open
     default:
     - action: script.start_opening_valve_1
       data: {}
     - action: script.send_alert_notification
       data:
-        title: Ручное управление
-        message: Производится открытие холодной воды
+        notification_id: valve_1_manual_opening
 request_close_valve_1:
   alias: Request close valve 1
   description: Пользовательский запрос на закрытие крана холодной воды с проверками текущего состояния.
@@ -225,8 +220,7 @@ request_close_valve_1:
       sequence:
       - action: script.send_alert_notification
         data:
-          title: Команда отклонена
-          message: Кран холодной воды уже выполняет операцию. Дождитесь завершения таймера.
+          notification_id: valve_1_operation_in_progress
       - stop: Кран холодной воды уже выполняет операцию
         error: false
     - conditions:
@@ -239,15 +233,13 @@ request_close_valve_1:
       sequence:
       - action: script.send_alert_notification
         data:
-          title: Без изменений
-          message: Холодная вода уже перекрыта
+          notification_id: valve_1_already_closed
     default:
     - action: script.start_closing_valve_1
       data: {}
     - action: script.send_alert_notification
       data:
-        title: Ручное управление
-        message: Производится закрытие холодной воды
+        notification_id: valve_1_manual_closing
 request_toggle_valve_1:
   alias: Request toggle valve 1
   description: Пользовательский запрос на переключение крана холодной воды через request-слой.
@@ -281,8 +273,7 @@ request_open_valve_2:
       sequence:
       - action: script.send_alert_notification
         data:
-          title: Запрещено
-          message: Невозможно открыть горячую воду в состоянии "Авария"
+          notification_id: valve_2_open_forbidden_in_alarm
       - stop: Невозможно открыть горячую воду в состоянии "Авария"
         error: false
     - conditions:
@@ -292,8 +283,7 @@ request_open_valve_2:
       sequence:
       - action: script.send_alert_notification
         data:
-          title: Требуется проверка
-          message: Состояние горячей воды не подтверждено. Для безопасного восстановления сначала закройте кран.
+          notification_id: valve_2_unknown_open_requires_close
       - stop: Состояние горячей воды не подтверждено
         error: false
     - conditions:
@@ -302,8 +292,7 @@ request_open_valve_2:
       sequence:
       - action: script.send_alert_notification
         data:
-          title: Команда отклонена
-          message: Кран горячей воды уже выполняет операцию. Дождитесь завершения таймера.
+          notification_id: valve_2_operation_in_progress
       - stop: Кран горячей воды уже выполняет операцию
         error: false
     - conditions:
@@ -313,15 +302,13 @@ request_open_valve_2:
       sequence:
       - action: script.send_alert_notification
         data:
-          title: Без изменений
-          message: Горячая вода уже открыта
+          notification_id: valve_2_already_open
     default:
     - action: script.start_opening_valve_2
       data: {}
     - action: script.send_alert_notification
       data:
-        title: Ручное управление
-        message: Производится открытие горячей воды
+        notification_id: valve_2_manual_opening
 request_close_valve_2:
   alias: Request close valve 2
   description: Пользовательский запрос на закрытие крана горячей воды с проверками текущего состояния.
@@ -334,8 +321,7 @@ request_close_valve_2:
       sequence:
       - action: script.send_alert_notification
         data:
-          title: Команда отклонена
-          message: Кран горячей воды уже выполняет операцию. Дождитесь завершения таймера.
+          notification_id: valve_2_operation_in_progress
       - stop: Кран горячей воды уже выполняет операцию
         error: false
     - conditions:
@@ -348,15 +334,13 @@ request_close_valve_2:
       sequence:
       - action: script.send_alert_notification
         data:
-          title: Без изменений
-          message: Горячая вода уже перекрыта
+          notification_id: valve_2_already_closed
     default:
     - action: script.start_closing_valve_2
       data: {}
     - action: script.send_alert_notification
       data:
-        title: Ручное управление
-        message: Производится закрытие горячей воды
+        notification_id: valve_2_manual_closing
 request_toggle_valve_2:
   alias: Request toggle valve 2
   description: Пользовательский запрос на переключение крана горячей воды через request-слой.
@@ -424,33 +408,33 @@ request_toggle_all_valves:
 
 send_alert_notification:
   alias: Send alert notification
-  description: Отправляет persistent notification и проговаривает тот же текст через Алису.
-  mode: queued
+  description: Отправляет persistent notification и при необходимости проговаривает текст через Алису.
+  mode: parallel
   max: 10
   fields:
-    title:
-      name: Заголовок
-      required: true
-      selector:
-        text: {}
-    message:
-      name: Сообщение
+    notification_id:
+      name: Идентификатор сообщения
       required: true
       selector:
         text: {}
   sequence:
+  - variables:
+      notifications: !include notification_messages.yaml
   - action: persistent_notification.create
     data:
-      title: '{{ title }}'
-      message: '{{ message }}'
-  - action: script.turn_on
-    target:
-      entity_id: script.alice_alert_queue
-    data:
-      variables:
-        title: '{{ title }}'
-        message: '{{ message }}'
-
+      title: "{{ notifications[notification_id]['title'] }}"
+      message: "{{ notifications[notification_id]['message'] }}"
+  - if:
+    - condition: template
+      value_template: "{{ notifications[notification_id].get('yandex_station', false) }}"
+    then:
+      - action: script.turn_on
+        target:
+          entity_id: script.alice_alert_queue
+        data:
+          variables:
+            title: "{{ notifications[notification_id]['title'] }}"
+            message: "{{ notifications[notification_id]['message'] }}"
 
 alice_alert_queue:
   alias: Alice alert queue
@@ -469,17 +453,36 @@ alice_alert_queue:
       selector:
         text: {}
   sequence:
+    # Ждём, пока Алиса освободится. sensor.alice_state:
+    # IDLE - молчит и готова, 
+    # LISTENNING - слушает,
+    # BUSY - готовит ответ,
+    # NONE - говорит.
+    - wait_template: >
+        {{ is_state('sensor.alice_state', 'IDLE') }}
+      timeout:
+        seconds: 15
+      continue_on_timeout: true
+
+    # Отправляем текст на озвучивание.
     - action: notify.alice_alert
       data:
         message: "{{ message }}"
+
+    # Ждём, пока Алиса начнёт произносить сообщение.
     - wait_template: >
-        {{ is_state('camera.yandex_station_m01majj00df2jk_lyrics', 'streaming') }}
+        {{ is_state('sensor.alice_state', 'NONE') }}
       timeout:
-        seconds: 2
+        seconds: 10
       continue_on_timeout: false
+
+    # Ждём окончания произнесения максимум 15 секунд.
     - wait_template: >
-        {{ is_state('camera.yandex_station_m01majj00df2jk_lyrics', 'idle') }}
-      timeout: "00:00:10"
+        {{ is_state('sensor.alice_state', 'IDLE') }}
+      timeout:
+        seconds: 20
       continue_on_timeout: true
+
+    # Небольшая техническая пауза.
     - delay:
-        milliseconds: 10
+        milliseconds: 100

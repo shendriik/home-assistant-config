@@ -287,3 +287,10 @@ climate:
             {% else %}
               3
             {% endif %}
+
+template:
+  - sensor:
+      - name: "Alice State"
+        unique_id: alice_state
+        state: >
+          {{ state_attr('media_player.yandex_station_m01majj00df2jk', 'alice_state') }}

@@ -1,0 +1,119 @@
+valve_1_opened:
+  title: Кран открыт
+  message: Холодная вода открыта.
+  yandex_station: true
+
+valve_1_closed:
+  title: Кран закрыт
+  message: Холодная вода перекрыта.
+  yandex_station: true
+
+valve_1_unknown_after_timer:
+  title: Требуется проверка
+  message: Не удалось подтвердить положение крана холодной воды. Система будет считать его открытым и попытается закрыть автоматически при протечке.
+  yandex_station: true
+
+leak_alarm_resolved:
+  title: Протечка устранена
+  message: Аварийный режим отключен. Теперь можно открыть воду.
+  yandex_station: true
+
+leak_alarm_reset_forbidden:
+  title: Невозможно выполнить
+  message: Пока датчики обнаруживают протечку, аварийный режим отключить нельзя.
+  yandex_station: true
+
+leak_alarm_reminder:
+  title: Обнаружена протечка
+  message: Устраните протечку и отключите аварийный режим.
+  yandex_station: true
+
+leak_detected:
+  title: Обнаружена протечка
+  message: Датчики обнаружили протечку воды.
+  yandex_station: true
+
+valve_2_opened:
+  title: Кран открыт
+  message: Горячая вода открыта.
+  yandex_station: true
+
+valve_2_closed:
+  title: Кран закрыт
+  message: Горячая вода перекрыта.
+  yandex_station: true
+
+valve_2_unknown_after_timer:
+  title: Требуется проверка
+  message: Не удалось подтвердить положение крана горячей воды. Система будет считать его открытым и попытается закрыть автоматически при протечке.
+  yandex_station: true
+
+valve_1_open_forbidden_in_alarm:
+  title: Невозможно выполнить
+  message: Во время аварийного режима открыть холодную воду нельзя.
+  yandex_station: true
+
+valve_1_unknown_open_requires_close:
+  title: Требуется проверка
+  message: Положение крана холодной воды неизвестно. Сначала выполните его закрытие, после этого воду можно будет открыть.
+  yandex_station: true
+
+valve_1_operation_in_progress:
+  title: Подождите
+  message: Кран холодной воды уже выполняет команду.
+  yandex_station: true
+
+valve_1_already_open:
+  title: Без изменений
+  message: Холодная вода уже открыта.
+  yandex_station: true
+
+valve_1_manual_opening:
+  title: Выполняется
+  message: Открываю холодную воду.
+  yandex_station: true
+
+valve_1_already_closed:
+  title: Без изменений
+  message: Холодная вода уже перекрыта.
+  yandex_station: true
+
+valve_1_manual_closing:
+  title: Выполняется
+  message: Перекрываю холодную воду.
+  yandex_station: true
+
+valve_2_open_forbidden_in_alarm:
+  title: Невозможно выполнить
+  message: Во время аварийного режима открыть горячую воду нельзя.
+  yandex_station: true
+
+valve_2_unknown_open_requires_close:
+  title: Требуется проверка
+  message: Положение крана горячей воды неизвестно. Сначала выполните его закрытие, после этого воду можно будет открыть.
+  yandex_station: true
+
+valve_2_operation_in_progress:
+  title: Подождите
+  message: Кран горячей воды уже выполняет команду.
+  yandex_station: true
+
+valve_2_already_open:
+  title: Без изменений
+  message: Горячая вода уже открыта.
+  yandex_station: true
+
+valve_2_manual_opening:
+  title: Выполняется
+  message: Открываю горячую воду.
+  yandex_station: true
+
+valve_2_already_closed:
+  title: Без изменений
+  message: Горячая вода уже перекрыта.
+  yandex_station: true
+
+valve_2_manual_closing:
+  title: Выполняется
+  message: Перекрываю горячую воду.
+  yandex_station: true

@@ -37,8 +37,7 @@
       - action: script.send_alert_notification
         metadata: {}
         data:
-          message: Холодная вода открыта
-          title: Кран открыт
+          notification_id: valve_1_opened
     - conditions:
       - condition: state
         entity_id: switch.relay_2
@@ -67,8 +66,7 @@
       - action: script.send_alert_notification
         metadata: {}
         data:
-          title: Кран закрыт
-          message: Холодная вода перекрыта
+          notification_id: valve_1_closed
     default:
     - action: input_boolean.turn_on
       metadata: {}
@@ -88,8 +86,7 @@
     - action: script.send_alert_notification
       metadata: {}
       data:
-        title: Предупреждение
-        message: Таймер крана 1 завершился без активного реле. Состояние крана не подтверждено, до восстановления контроля считаем его открытым и будем принудительно закрывать при протечке
+        notification_id: valve_1_unknown_after_timer
     - action: script.unknown_valve_state_beep
       metadata: {}
       data: {}
@@ -155,14 +152,12 @@
     - action: script.send_alert_notification
       metadata: {}
       data:
-        title: Протечка устранена
-        message: Система переведена в дежурный режим работы, можно открыть краны
+        notification_id: leak_alarm_resolved
     else:
     - action: script.send_alert_notification
       metadata: {}
       data:
-        title: Запрещено
-        message: Нельзя снять режим "Авария" при сработавших датчиках протечки
+        notification_id: leak_alarm_reset_forbidden
   mode: single
 - id: '1762716676141'
   alias: Protect from the leak
@@ -293,8 +288,7 @@
   - action: script.send_alert_notification
     metadata: {}
     data:
-      title: Протечка
-      message: Устраните протечку и выключите состояние "Авария"
+      notification_id: leak_alarm_reminder
   mode: single
 - id: '1762766413543'
   alias: Leak detected
@@ -322,8 +316,7 @@
   - action: script.send_alert_notification
     metadata: {}
     data:
-      message: Датчики зафиксировали протечку
-      title: Протечка
+      notification_id: leak_detected
   mode: single
 - id: '1762867914639'
   alias: Stop valve 2
@@ -364,8 +357,7 @@
       - action: script.send_alert_notification
         metadata: {}
         data:
-          message: Горачая вода открыта
-          title: Кран открыт
+          notification_id: valve_2_opened
     - conditions:
       - condition: state
         entity_id: switch.relay_4
@@ -394,8 +386,7 @@
       - action: script.send_alert_notification
         metadata: {}
         data:
-          title: Кран закрыт
-          message: Горачая вода перекрыта
+          notification_id: valve_2_closed
     default:
     - action: input_boolean.turn_on
       metadata: {}
@@ -415,8 +406,7 @@
     - action: script.send_alert_notification
       metadata: {}
       data:
-        title: Предупреждение
-        message: Таймер крана 2 завершился без активного реле. Состояние крана не подтверждено, до восстановления контроля считаем его открытым и будем принудительно закрывать при протечке
+        notification_id: valve_2_unknown_after_timer
     - action: script.unknown_valve_state_beep
       metadata: {}
       data: {}
