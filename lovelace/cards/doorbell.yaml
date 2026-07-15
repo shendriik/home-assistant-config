@@ -1,0 +1,12 @@
+# Reference configuration for the doorbell card.
+# The live dashboard does not use this file; it is configured through the UI.
+type: custom:webrtc-camera
+url: doorbell
+mode: webrtc
+media: video,audio
+ui: true
+ice_servers:
+  - urls:
+      - !secret webrtc_turn_url_udp
+    username: !secret webrtc_turn_username
+    credential: !secret webrtc_turn_credential

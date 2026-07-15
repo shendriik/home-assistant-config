@@ -4,5 +4,8 @@
 !configuration.yaml
 !automations.yaml
 !notification_messages.yaml
+!go2rtc.yaml
+!scenes.yaml
+!yandex_smart_home.yaml
 !packages/
 !packages/helpers.yaml

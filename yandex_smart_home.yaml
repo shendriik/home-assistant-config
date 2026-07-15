@@ -1,0 +1,19 @@
+filter:
+  include_entities:
+    - cover.kholodnaia_voda
+    - cover.goriachaia_voda
+    - cover.voda
+    - climate.z031_ventiliatsiia
+
+entity_config:
+  cover.kholodnaia_voda:
+    name: Холодная вода
+
+  cover.goriachaia_voda:
+    name: Горячая вода
+
+  cover.voda:
+    name: Вода
+
+  climate.z031_ventiliatsiia:
+    name: Приточка
