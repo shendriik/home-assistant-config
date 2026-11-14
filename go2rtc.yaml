@@ -1,3 +1,0 @@
-streams:
-  doorbell:
-    - !secret doorbell_rtsp_url
