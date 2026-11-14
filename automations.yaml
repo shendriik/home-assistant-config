@@ -673,3 +673,13 @@
           seconds: 0
           milliseconds: 250
   mode: restart
+- id: '1794153390665'
+  alias: Staircase lights
+  description: ''
+  use_blueprint:
+    path: homeassistant/motion_light.yaml
+    input:
+      motion_entity: binary_sensor.movement_sensor_occupancy
+      light_target:
+        entity_id: light.aqara_relay_l1
+      no_motion_wait: 0
