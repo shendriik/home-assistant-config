@@ -4,6 +4,7 @@
 *
 !*.yaml
 !*.h
+!README.md
 !.gitignore
 /.esphome/
 /secrets.yaml
