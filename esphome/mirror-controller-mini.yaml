@@ -1,0 +1,201 @@
+substitutions:
+  device_name: mirror-controller-c3
+  friendly_name: mirror-controller-mini
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32-c3-devkitm-1
+  variant: esp32c3
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+api:
+  encryption:
+    key: !secret mirror_controller_api_encryption_key
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "Mirror Controller C3 Fallback"
+    password: !secret mirror_controller_ap_password
+
+captive_portal:
+
+globals:
+  - id: mirror_known
+    type: bool
+    initial_value: 'false'
+  - id: mirror_on
+    type: bool
+    initial_value: 'false'
+  - id: observed_candidate
+    type: bool
+    initial_value: 'false'
+  - id: candidate_since
+    type: uint32_t
+    initial_value: '0'
+  - id: command_pending
+    type: bool
+    initial_value: 'false'
+  - id: command_target
+    type: bool
+    initial_value: 'false'
+  - id: command_before
+    type: bool
+    initial_value: 'false'
+  - id: command_started
+    type: uint32_t
+    initial_value: '0'
+  - id: command_phase
+    type: int
+    initial_value: '0'
+  - id: pulse_started
+    type: uint32_t
+    initial_value: '0'
+  - id: command_number
+    type: uint32_t
+    initial_value: '0'
+
+output:
+  - platform: gpio
+    id: xm319_touch_output
+    pin: GPIO5
+
+  - platform: template
+    id: mirror_command_output
+    type: binary
+    write_action:
+      - script.execute:
+          id: request_power
+          desired: !lambda 'return state;'
+
+sensor:
+  - platform: duty_cycle
+    id: warm_high_duty
+    pin:
+      number: GPIO6
+      mode: INPUT
+    update_interval: 100ms
+    internal: true
+  - platform: duty_cycle
+    id: cold_high_duty
+    pin:
+      number: GPIO7
+      mode: INPUT
+    update_interval: 100ms
+    internal: true
+
+
+light:
+  - platform: binary
+    id: mirror_light
+    name: "Подсветка зеркала"
+    output: mirror_command_output
+    restore_mode: ALWAYS_OFF
+
+script:
+  - id: request_power
+    mode: single
+    parameters:
+      desired: bool
+    then:
+      - lambda: |-
+          const char *target = desired ? "ON" : "OFF";
+          if (!id(mirror_known)) {
+            ESP_LOGW("mirror", "REQUEST=%s REJECTED state_unknown", target);
+            return;
+          }
+          if (id(command_pending)) {
+            ESP_LOGW("mirror", "REQUEST=%s REJECTED command_in_progress #%u", target,
+                     (unsigned)id(command_number));
+            return;
+          }
+          if (id(mirror_on) == desired) {
+            ESP_LOGI("mirror", "REQUEST=%s SKIPPED already_in_target_state", target);
+            return;
+          }
+          id(command_number)++;
+          id(command_target) = desired;
+          id(command_before) = id(mirror_on);
+          id(command_started) = millis();
+          id(command_phase) = 0;
+          id(command_pending) = true;
+          ESP_LOGI("mirror", "COMMAND #%u START target=%s before=%s",
+                   (unsigned)id(command_number), target,
+                   id(command_before) ? "ON" : "OFF");
+
+interval:
+  - interval: 100ms
+    then:
+      - lambda: |-
+          if (!id(cold_high_duty).has_state() || !id(warm_high_duty).has_state()) return;
+          const uint32_t now = millis();
+          const float cold_high = id(cold_high_duty).state;
+          const float warm_high = id(warm_high_duty).state;
+          if (!std::isfinite(cold_high) || !std::isfinite(warm_high)) return;
+
+          // Same hysteresis and 300 ms debounce as the validated test firmware.
+          bool observed = id(observed_candidate);
+          if (cold_high < 98.5f || warm_high < 98.5f) observed = true;
+          else if (cold_high > 99.7f && warm_high > 99.7f) observed = false;
+          if (observed != id(observed_candidate)) {
+            id(observed_candidate) = observed;
+            id(candidate_since) = now;
+          }
+          if (now - id(candidate_since) >= 300 &&
+              (!id(mirror_known) || id(mirror_on) != observed)) {
+            const bool initial = !id(mirror_known);
+            id(mirror_known) = true;
+            id(mirror_on) = observed;
+            ESP_LOGI("mirror", "STATE=%s source=%s warm_high=%.2f%% cold_high=%.2f%%",
+                     observed ? "ON" : "OFF",
+                     initial ? "INITIAL" : (id(command_pending) ? "COMMAND_OR_MANUAL" : "MANUAL_OR_EXTERNAL"),
+                     warm_high, cold_high);
+            auto call = id(mirror_light).make_call();
+            call.set_state(observed);
+            call.perform();
+          }
+
+          if (!id(command_pending)) return;
+          if (id(command_phase) == 0) {
+            id(xm319_touch_output).turn_on();
+            id(command_phase) = 1;
+            id(pulse_started) = now;
+            ESP_LOGI("mirror", "COMMAND #%u TOUCH=ON pulse_ms=200", (unsigned)id(command_number));
+            return;
+          }
+          if (id(command_phase) == 1) {
+            if (now - id(pulse_started) < 200) return;
+            id(xm319_touch_output).turn_off();
+            id(command_phase) = 2;
+            ESP_LOGI("mirror", "COMMAND #%u TOUCH=OFF awaiting_feedback", (unsigned)id(command_number));
+            return;
+          }
+          const bool success = id(mirror_known) && id(mirror_on) == id(command_target);
+          const bool timeout = now - id(command_started) >= 2200;
+          if (success || timeout) {
+            if (success) {
+              ESP_LOGI("mirror", "COMMAND #%u SUCCESS target=%s before=%s after=%s latency_ms=%u warm_high=%.2f%% cold_high=%.2f%%",
+                       (unsigned)id(command_number), id(command_target) ? "ON" : "OFF",
+                       id(command_before) ? "ON" : "OFF", id(mirror_on) ? "ON" : "OFF",
+                       (unsigned)(now - id(command_started)), warm_high, cold_high);
+            } else {
+              ESP_LOGW("mirror", "COMMAND #%u TIMEOUT target=%s before=%s after=%s elapsed_ms=%u warm_high=%.2f%% cold_high=%.2f%% (no retry)",
+                       (unsigned)id(command_number), id(command_target) ? "ON" : "OFF",
+                       id(command_before) ? "ON" : "OFF", id(mirror_on) ? "ON" : "OFF",
+                       (unsigned)(now - id(command_started)), warm_high, cold_high);
+            }
+            id(command_pending) = false;
+            id(command_phase) = 0;
+          }
