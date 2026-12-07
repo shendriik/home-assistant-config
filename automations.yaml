@@ -683,3 +683,13 @@
       light_target:
         entity_id: light.aqara_relay_l1
       no_motion_wait: 0
+- id: '1796572123044'
+  alias: Зеркало в туалете
+  description: ''
+  use_blueprint:
+    path: homeassistant/motion_light.yaml
+    input:
+      motion_entity: binary_sensor.movement_sensor_occupancy
+      light_target:
+        entity_id: light.sanuzel_mirror_controller_mini_podsvetka_zerkala
+      no_motion_wait: 360
