@@ -68,6 +68,10 @@ globals:
     initial_value: '0'
 
 output:
+  - platform: ledc
+    id: mirror_pwm
+    pin: GPIO4
+    frequency: 1000 Hz
   - platform: gpio
     id: xm319_touch_output
     pin: GPIO5
@@ -79,6 +83,23 @@ output:
       - script.execute:
           id: request_power
           desired: !lambda 'return state;'
+
+number:
+  - platform: template
+    name: "Mirror PWM Duty"
+    id: mirror_pwm_duty
+    min_value: 0
+    max_value: 100
+    step: 1
+    unit_of_measurement: "%"
+    mode: slider
+    optimistic: true
+    initial_value: 0
+    restore_value: false
+    set_action:
+      - output.set_level:
+          id: mirror_pwm
+          level: !lambda 'return x / 100.0f;'
 
 sensor:
   - platform: duty_cycle
