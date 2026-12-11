@@ -1,0 +1,103 @@
+input_datetime:
+  mirror_night_start:
+    name: "Зеркало · начало ночи"
+    has_date: false
+    has_time: true
+  mirror_day_start:
+    name: "Зеркало · начало дня"
+    has_date: false
+    has_time: true
+
+input_number:
+  mirror_night_brightness:
+    name: "Зеркало · ночная яркость"
+    min: 1
+    max: 100
+    step: 1
+    unit_of_measurement: "%"
+    mode: slider
+
+logger:
+  logs:
+    mirror.schedule: info
+
+template:
+  - light:
+      - name: "Подсветка зеркала"
+        unique_id: bathroom_mirror_backlight
+        default_entity_id: light.mirror_backlight
+        optimistic: false
+        availability: "{{ is_number(states('sensor.sanuzel_mirror_controller_mini_mirror_feedback')) }}"
+        state: "{{ states('sensor.sanuzel_mirror_controller_mini_mirror_feedback') | float(0) > 0 }}"
+        level: >-
+          {{ (states('sensor.sanuzel_mirror_controller_mini_mirror_feedback') | float(0) | abs * 255 / 100) | round(0) | int }}
+        turn_on:
+          action: esphome.mirror_controller_c3_mirror_power
+          data:
+            desired: true
+        turn_off:
+          action: esphome.mirror_controller_c3_mirror_power
+          data:
+            desired: false
+        set_level:
+          action: esphome.mirror_controller_c3_mirror_set_brightness
+          data:
+            percent: "{{ [1, brightness | float * 100 / 255] | max }}"
+
+automation:
+  - id: mirror_brightness_schedule
+    alias: "Зеркало · расписание яркости"
+    mode: restart
+    triggers:
+      - trigger: time
+        at:
+          - input_datetime.mirror_day_start
+          - input_datetime.mirror_night_start
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: automation_reloaded
+      - trigger: state
+        entity_id:
+          - input_datetime.mirror_day_start
+          - input_datetime.mirror_night_start
+          - input_number.mirror_night_brightness
+        to: null
+      - trigger: template
+        value_template: "{{ is_number(states('number.sanuzel_mirror_controller_mini_scheduled_brightness')) }}"
+    actions:
+      - if:
+          - condition: template
+            value_template: >-
+              {{ not has_value('input_datetime.mirror_day_start')
+                 or not has_value('input_datetime.mirror_night_start')
+                 or not 1 <= states('input_number.mirror_night_brightness') | int(0) <= 100 }}
+        then:
+          - action: system_log.write
+            data:
+              logger: mirror.schedule
+              level: warning
+              message: "Настройки расписания яркости зеркала недоступны или некорректны"
+          - stop: "Настройки расписания недоступны"
+      - variables:
+          requested: >-
+            {% set day = states('input_datetime.mirror_day_start') %}
+            {% set night = states('input_datetime.mirror_night_start') %}
+            {% set current = now().strftime('%H:%M:%S') %}
+            {% set is_night = (night < day and night <= current < day)
+                             or (night > day and (current >= night or current < day)) %}
+            {{ states('input_number.mirror_night_brightness') | int if is_night else 0 }}
+      - condition: template
+        value_template: >-
+          {% set current = states('number.sanuzel_mirror_controller_mini_scheduled_brightness') %}
+          {{ is_number(current) and current | float != requested }}
+      - action: number.set_value
+        target:
+          entity_id: number.sanuzel_mirror_controller_mini_scheduled_brightness
+        data:
+          value: "{{ requested }}"
+      - action: system_log.write
+        data:
+          logger: mirror.schedule
+          level: info
+          message: "Отправлена настройка яркости зеркала по расписанию ({{ requested }}%)"
