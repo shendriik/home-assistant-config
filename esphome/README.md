@@ -6,11 +6,11 @@
 
 An existing, working bathroom mirror has a factory capacitive-touch controller for its LED backlight. The goal is to **add Home Assistant on/off control without removing the factory controller or disabling its manual touch functions**.
 
-- The factory mirror electronics remain responsible for supplying and driving the LED strips, brightness control, and warm/cold CCT mixing.
+- The factory mirror electronics supply and drive the LED strips, including the factory dimming and warm/cold CCT mixing. ESPHome adjusts a common V+ feed through GPIO4 → MCP1416 → IRF4905.
 - An ESP32-C3 SuperMini (4 MB flash), running ESPHome with ESP-IDF, emulates a **short capacitive touch** to toggle the mirror.
-- The ESP32-C3 **observes** the warm and cold LED-channel PWM signals to infer whether the real light is on or off. It does **not** drive either LED strip directly.
-- Home Assistant exposes an ESPHome `binary light` called **Подсветка зеркала**. The intended contract is: request a target power state, trigger at most one simulated tap if needed, and report real hardware state from feedback.
-- Manual touch must continue working. A long touch is the factory brightness/CCT interaction, not an ESPHome dimming command. The present Home Assistant entity only supports on/off.
+- The ESP32-C3 observes the warm and cold LED-channel PWM signals at V− independently of the common V+ dimming.
+- Home Assistant exposes the template entity `light.mirror_backlight` called **Подсветка зеркала**. The intended contract is: request a target power state, trigger at most one simulated tap if needed, and report real hardware state from feedback.
+- Manual short touch toggles power. Long touch still controls factory brightness and CCT. The Home Assistant slider sets the common V+ brightness.
 
 The actual firmware is `mirror-controller-mini.yaml`. The previously tested `xm319_monitor.h` file is **not included or referenced** by the current firmware.
 
@@ -58,6 +58,7 @@ The actual firmware is `mirror-controller-mini.yaml`. The previously tested `xm3
 
 | Pin | Firmware ID | Direction | Meaning |
 | --- | --- | --- | --- |
+| GPIO4 | `mirror_pwm` | LEDC output | Common V+ dimming at 1000 Hz. LOW opens the P-MOSFET and HIGH closes it. |
 | GPIO5 | `xm319_touch_output` | Output | Activates the optocoupler/touch emulator. Firmware turns it on briefly and then off. |
 | GPIO6 | `warm_high_duty` | Input | Duty-cycle measurement for the **warm** LED channel. |
 | GPIO7 | `cold_high_duty` | Input | Duty-cycle measurement for the **cold** LED channel. |
@@ -87,7 +88,7 @@ Initial state starts **unknown**. After valid feedback has stabilized, `mirror_k
 Home Assistant light ON/OFF
           |
           v
-ESPHome binary light -> template binary output
+HA template light -> ESPHome mirror_power action
           |
           v
 script request_power(desired)
@@ -97,7 +98,7 @@ script request_power(desired)
           +-- skip if real state already equals desired
           |
           v
-set command_pending and target
+set command_pending and target; apply selected PWM before an ON tap
           |
           v
 interval loop / command_phase 0
@@ -123,24 +124,16 @@ GPIO5 OFF -> phase 2 (await PWM feedback)
 - There is **no automatic retry**. A capacitive touch is a *toggle*, so a blind retry might turn a correctly toggled light back off (or on).
 - `command_number`, `command_before`, duty readings, and timing are used for diagnostic logging.
 
-## Current implementation caveat: reported HA state vs real state
+## Brightness and Home Assistant feedback
 
-The firmware currently updates its `light` from observed PWM feedback with:
+HA's native ESPHome light integration sends a brightness adjustment as an ON command with a brightness parameter. The template light in `packages/mirror.yaml` routes brightness to its own `set_level` action. The ESPHome brightness action accepts changes only while the mirror is confirmed ON. Use a power-only `light.turn_on` to turn the mirror on from OFF.
 
-```cpp
-auto call = id(mirror_light).make_call();
-call.set_state(observed);
-call.perform();
-```
-
-This is a **light control call**, not a pure feedback publication method. It can invoke the light's output and thereby run `request_power` again; a command originating in HA can likewise cause an **optimistic light state update** before the mirror physically changes. As a result:
-
-- `mirror_on` is the accepted, feedback-derived internal state.
-- The HA light entity's displayed state should **not** be assumed to be perfectly authoritative in the current implementation.
-- The guards may suppress unnecessary taps, but they do not establish a proper separation between reporting hardware feedback and requesting a change.
-- **This is a known area for future engineering work**, not a claim that the current code already guarantees feedback-only reporting.
-
-Any refactor must retain manual-touch detection, avoid output-command feedback loops, avoid optimistic false state reporting, and be validated against real hardware behavior. Do not silently “fix” it by publishing a desired state as if it were measured.
+- `base_brightness` is stored in ESP32 preferences. `scheduled_brightness` is temporary and starts at zero. Home Assistant may prefix their entity IDs with the device or area name. Both can be renamed in the entity registry to `number.base_brightness` and `number.scheduled_brightness`.
+- Factory/manual ON uses base brightness. An accepted HA ON selects scheduled brightness if nonzero, or base brightness otherwise, and applies it before the tap. The slider changes the applied brightness without writing either setting.
+- A confirmed OFF or an ON timeout with confirmed OFF resets PWM to base. The signed `mirror_feedback` sensor publishes power and the last applied brightness together. Positive means ON, negative means OFF. HA shows brightness on its standard light UI while the light is ON.
+- LEDC starts with GPIO4 LOW. ESPHome applies `max(mirror_min_duty, brightness^mirror_gamma)` as the MOSFET on-time fraction, with brightness normalized to 0–1. At 100% GPIO4 stays LOW. Confirm on the assembled mirror that the minimum PWM gives visible light.
+- Set `input_datetime.mirror_night_start`, `input_datetime.mirror_day_start`, and `input_number.mirror_night_brightness` in HA. Equal times select day. HA restores the intended schedule on startup and ESPHome reconnect. The motion automation uses `light.mirror_backlight`; update dashboard and UI automation references to the retired light if present.
+- ESPHome logs commands and their feedback with a shared request ID. The `mirror` tag includes DEBUG PWM calculations, INFO state changes and WARN rejections or timeouts. HA schedule logs are available in the raw log under `mirror.schedule`.
 
 ## Physical/manual behavior and constraints
 
@@ -149,7 +142,7 @@ Any refactor must retain manual-touch detection, avoid output-command feedback l
 - The original capacitive sensor must remain functional independently of Home Assistant and the ESP32.
 - During physical tests, simulated short taps reliably toggled the assembled mirror, including repeated test cycles. This is **empirical test history**, not a formal guarantee for every environmental condition.
 - There was an intermittent observation of **brightness/CCT continuing to change after a finger was released**. Capacitive coupling/loading is a plausible hypothesis, **not a confirmed root cause**. Investigate with hardware measurements before editing firmware to compensate.
-- If mirror power is cut with the wall switch, ESP32 boot and feedback stabilization matter. The current firmware initializes its `light` with `restore_mode: ALWAYS_OFF`; this is a software startup setting, not proof of actual mirror state.
+- If mirror power is cut with the wall switch, ESP32 boot and feedback stabilization matter. The HA light becomes available after ESPHome publishes the first confirmed hardware state.
 - The factory controller's behavior under power loss/restart, changes in brightness, or simultaneous human/ESP touches should be tested explicitly before claiming it is handled.
 
 ## Important software identifiers
@@ -163,15 +156,15 @@ Any refactor must retain manual-touch detection, avoid output-command feedback l
 | `command_before` | State when the command was accepted. |
 | `command_started` / `command_phase` / `pulse_started` | Timed touch pulse and feedback-wait state machine. |
 | `command_number` | Incrementing log-only command identifier. |
-| `mirror_command_output` | ESPHome template binary output forwarding light requests to `request_power`. |
-| `mirror_light` | Home Assistant-facing binary light entity. |
+| `mirror_feedback` | Signed feedback report carrying accepted ON/OFF and applied brightness. |
+| `request_number` | Incrementing log identifier for HA commands and brightness setting changes. |
 
 The Wi-Fi credentials, native API encryption key, and fallback access-point password come from ESPHome `!secret` references. **Never hardcode, expose, or commit their actual values.** `esphome/secrets.yaml` is ignored.
 
 ## Guidance for Codex / change checklist
 
 1. **Read `mirror-controller-mini.yaml` as the source of truth for current code.** Use this README for intent and physical constraints; if they diverge, report the discrepancy rather than assuming the README or firmware is automatically correct.
-2. Keep the factory controller in charge of brightness and CCT. Do not replace the two PWM feedback inputs with direct drive outputs or introduce unrequested dimming controls.
+2. Keep the factory controller in charge of its channel PWM and CCT. Keep V+ dimming separate from the two V− feedback inputs.
 3. Preserve the GPIO5 touch-toggling semantics, GPIO6/GPIO7 feedback semantics, pulse duration, hysteresis, debounce, and no-retry principle unless a physical test justifies changing them.
 4. Distinguish **desired/commanded state**, **measured/accepted hardware state**, and **HA-reported state** in any implementation and in tests.
 5. On a timeout, do not assume the device stayed unchanged. Report the latest observed state and do not send a second tap automatically.
@@ -181,4 +174,4 @@ The Wi-Fi credentials, native API encryption key, and fallback access-point pass
 9. Validate ESPHome configuration/build with the user's ESPHome version (e.g. `esphome config esphome/mirror-controller-mini.yaml` and `esphome compile esphome/mirror-controller-mini.yaml` from a properly configured environment with secrets available). Static analysis alone cannot validate touch timing.
 10. After deployment, test: boot with mirror on and off, manual short taps, manual long presses/CCT, HA ON and OFF, repeated same-state commands, commands during an in-flight command, and timeout/no-retry behavior. Confirm both real light state and HA representation.
 
-**Design principle:** this project is a feedback-aware *touch-button emulator*, **not** a replacement LED driver.
+**Design principle:** the ESP32 emulates touch with hardware feedback and dims both LED strips over the common V+ feed.

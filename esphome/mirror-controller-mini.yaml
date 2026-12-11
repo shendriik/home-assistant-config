@@ -1,10 +1,24 @@
 substitutions:
   device_name: mirror-controller-c3
   friendly_name: mirror-controller-mini
+  mirror_gamma: '2.2'
+  # Minimum MOSFET on-time fraction at 1000 Hz (0.1% = 1 us nominal).
+  mirror_min_duty: '0.001'
 
 esphome:
   name: ${device_name}
   friendly_name: ${friendly_name}
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          ESP_LOGI("mirror", "BOOT base=%.0f%% scheduled=%.0f%% GPIO4=LOW awaiting feedback",
+                   id(base_brightness).state, id(scheduled_brightness).state);
+      - script.execute:
+          id: apply_brightness
+          percent: 100
+          reason: boot
+          request_id: 0
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -14,11 +28,42 @@ esp32:
     type: esp-idf
 
 logger:
-  level: INFO
+  level: DEBUG
+  initial_level: INFO
+  logs:
+    mirror: DEBUG
+
+preferences:
+  # Save base brightness promptly while coalescing nearby slider updates.
+  flash_write_interval: 1s
 
 api:
   encryption:
     key: !secret mirror_controller_api_encryption_key
+  actions:
+    - action: mirror_power
+      variables:
+        desired: bool
+      then:
+        - script.execute:
+            id: request_power
+            desired: !lambda 'return desired;'
+    - action: mirror_set_brightness
+      variables:
+        percent: float
+      then:
+        - lambda: |-
+            const auto request = ++id(request_number);
+            ESP_LOGI("mirror", "REQUEST #%u HA brightness=%.2f%%",
+                     (unsigned)request, percent);
+            if (!id(mirror_known) || !id(mirror_on) || !std::isfinite(percent)) {
+              ESP_LOGW("mirror", "REQUEST #%u brightness rejected: %s", (unsigned)request,
+                       !std::isfinite(percent) ? "invalid_value" :
+                       (!id(mirror_known) ? "state_unknown" : "mirror_off"));
+              return;
+            }
+            id(apply_brightness).execute(percent, "slider", request);
+            id(publish_feedback).execute();
 
 ota:
   - platform: esphome
@@ -63,6 +108,12 @@ globals:
   - id: pulse_started
     type: uint32_t
     initial_value: '0'
+  - id: current_brightness
+    type: float
+    initial_value: '100.0f'
+  - id: request_number
+    type: uint32_t
+    initial_value: '0'
   - id: command_number
     type: uint32_t
     initial_value: '0'
@@ -71,23 +122,37 @@ output:
   - platform: ledc
     id: mirror_pwm
     pin: GPIO4
-    frequency: 1000 Hz
+    frequency: 10000 Hz
   - platform: gpio
     id: xm319_touch_output
     pin: GPIO5
 
-  - platform: template
-    id: mirror_command_output
-    type: binary
-    write_action:
-      - script.execute:
-          id: request_power
-          desired: !lambda 'return state;'
-
 number:
   - platform: template
-    name: "Mirror PWM Duty"
-    id: mirror_pwm_duty
+    name: "Base Brightness"
+    id: base_brightness
+    min_value: 1
+    max_value: 100
+    step: 1
+    unit_of_measurement: "%"
+    mode: slider
+    optimistic: true
+    initial_value: 100
+    restore_value: true
+    set_action:
+      - lambda: |-
+          const auto request = ++id(request_number);
+          ESP_LOGI("mirror", "SETTING #%u base %.0f%% -> %.0f%%",
+                   (unsigned)request, id(base_brightness).state, x);
+          if (id(mirror_known) && !id(mirror_on) && !id(command_pending)) {
+            // Template number publishes the new state after set_action returns.
+            id(apply_brightness).execute(x, "base_changed_while_off", request);
+            id(publish_feedback).execute();
+          }
+
+  - platform: template
+    name: "Scheduled Brightness"
+    id: scheduled_brightness
     min_value: 0
     max_value: 100
     step: 1
@@ -97,11 +162,20 @@ number:
     initial_value: 0
     restore_value: false
     set_action:
-      - output.set_level:
-          id: mirror_pwm
-          level: !lambda 'return x / 100.0f;'
+      - lambda: |-
+          const auto request = ++id(request_number);
+          ESP_LOGI("mirror", "SETTING #%u scheduled %.0f%% -> %.0f%%",
+                   (unsigned)request, id(scheduled_brightness).state, x);
 
 sensor:
+  # Sign is power state, magnitude is the last applied brightness before gamma.
+  # Publishing a single value keeps power and brightness in the same API update.
+  - platform: template
+    name: "Mirror Feedback"
+    id: mirror_feedback
+    accuracy_decimals: 2
+    update_interval: never
+
   - platform: duty_cycle
     id: warm_high_duty
     pin:
@@ -118,14 +192,55 @@ sensor:
     internal: true
 
 
-light:
-  - platform: binary
-    id: mirror_light
-    name: "Подсветка зеркала"
-    output: mirror_command_output
-    restore_mode: ALWAYS_OFF
-
 script:
+  - id: apply_brightness
+    parameters:
+      percent: float
+      reason: string
+      request_id: uint32_t
+    then:
+      - lambda: |-
+          constexpr float gamma = ${mirror_gamma};
+          constexpr float min_duty = ${mirror_min_duty};
+          static_assert(gamma > 0.0f, "Mirror gamma must be positive");
+          static_assert(min_duty >= 0.001f && min_duty < 1.0f, "Invalid mirror minimum duty");
+          const float applied = std::clamp(percent, 1.0f, 100.0f);
+          const float corrected = std::pow(applied / 100.0f, gamma);
+          const float on_duty = std::max(min_duty, corrected);
+          // Keep the LEDC output non-inverted so peripheral startup is GPIO4 LOW.
+          // GPIO4 HIGH time is the complement of the MOSFET on-time.
+          const float gpio_high = 1.0f - on_duty;
+          id(mirror_pwm).set_level(gpio_high);
+          ESP_LOGD("mirror",
+                   "PWM #%u reason=%s request=%.2f%% applied=%.2f%% gamma=%.2f corrected=%.4f%% MOSFET duty=%.4f%% GPIO4=%s HIGH=%.4f%%",
+                   (unsigned)request_id, reason.c_str(), percent, applied, gamma,
+                   corrected * 100.0f, on_duty * 100.0f,
+                   gpio_high == 0.0f ? "LOW" : "PWM", gpio_high * 100.0f);
+          if (applied != id(current_brightness)) {
+            ESP_LOGI("mirror", "BRIGHTNESS #%u %.2f%% -> %.2f%% reason=%s",
+                     (unsigned)request_id, id(current_brightness), applied, reason.c_str());
+          }
+          id(current_brightness) = applied;
+
+  - id: reset_to_base
+    parameters:
+      reason: string
+      request_id: uint32_t
+    then:
+      - lambda: |-
+          const float base = id(base_brightness).state;
+          ESP_LOGI("mirror", "RESET #%u MOSFET to base=%.0f%% reason=%s",
+                   (unsigned)request_id, base, reason.c_str());
+          id(apply_brightness).execute(base, reason, request_id);
+
+  - id: publish_feedback
+    then:
+      - lambda: |-
+          const float reported = id(mirror_on) ? id(current_brightness) : -id(current_brightness);
+          ESP_LOGD("mirror", "FEEDBACK publish %s brightness=%.2f%%",
+                   id(mirror_on) ? "ON" : "OFF", id(current_brightness));
+          id(mirror_feedback).publish_state(reported);
+
   - id: request_power
     mode: single
     parameters:
@@ -133,20 +248,22 @@ script:
     then:
       - lambda: |-
           const char *target = desired ? "ON" : "OFF";
+          const auto request = ++id(request_number);
+          ESP_LOGI("mirror", "REQUEST #%u HA power=%s", (unsigned)request, target);
           if (!id(mirror_known)) {
-            ESP_LOGW("mirror", "REQUEST=%s REJECTED state_unknown", target);
+            ESP_LOGW("mirror", "REQUEST #%u REJECTED state_unknown", (unsigned)request);
             return;
           }
           if (id(command_pending)) {
-            ESP_LOGW("mirror", "REQUEST=%s REJECTED command_in_progress #%u", target,
+            ESP_LOGW("mirror", "REQUEST #%u REJECTED command_in_progress #%u", (unsigned)request,
                      (unsigned)id(command_number));
             return;
           }
           if (id(mirror_on) == desired) {
-            ESP_LOGI("mirror", "REQUEST=%s SKIPPED already_in_target_state", target);
+            ESP_LOGI("mirror", "REQUEST #%u SKIPPED already_in_target_state", (unsigned)request);
             return;
           }
-          id(command_number)++;
+          id(command_number) = request;
           id(command_target) = desired;
           id(command_before) = id(mirror_on);
           id(command_started) = millis();
@@ -155,6 +272,15 @@ script:
           ESP_LOGI("mirror", "COMMAND #%u START target=%s before=%s",
                    (unsigned)id(command_number), target,
                    id(command_before) ? "ON" : "OFF");
+          if (desired) {
+            const float scheduled = id(scheduled_brightness).state;
+            const bool use_schedule = scheduled > 0.0f;
+            const float chosen = use_schedule ? scheduled : id(base_brightness).state;
+            const char *source = use_schedule ? "scheduled" : "base";
+            ESP_LOGI("mirror", "COMMAND #%u SELECT brightness=%.0f%% source=%s",
+                     (unsigned)request, chosen, source);
+            id(apply_brightness).execute(chosen, source, request);
+          }
 
 interval:
   - interval: 100ms
@@ -179,34 +305,46 @@ interval:
             const bool initial = !id(mirror_known);
             id(mirror_known) = true;
             id(mirror_on) = observed;
-            ESP_LOGI("mirror", "STATE=%s source=%s warm_high=%.2f%% cold_high=%.2f%%",
-                     observed ? "ON" : "OFF",
-                     initial ? "INITIAL" : (id(command_pending) ? "COMMAND_OR_MANUAL" : "MANUAL_OR_EXTERNAL"),
-                     warm_high, cold_high);
-            auto call = id(mirror_light).make_call();
-            call.set_state(observed);
-            call.perform();
+            const bool after_touch = id(command_pending) && id(command_phase) != 0;
+            const bool matches_command = after_touch && observed == id(command_target);
+            const auto request = id(command_pending) ? id(command_number) : 0;
+            const char *source = initial ? "initial" :
+                (matches_command ? "command_or_manual" : "manual_or_external");
+            ESP_LOGI("mirror", "STATE #%u %s source=%s GPIO6=%.2f%% GPIO7=%.2f%%",
+                     (unsigned)request, observed ? "ON" : "OFF", source, warm_high, cold_high);
+            if (!observed) {
+              id(reset_to_base).execute(initial ? "initial_off" : "confirmed_off", request);
+            } else if (!matches_command) {
+              id(apply_brightness).execute(id(base_brightness).state,
+                                            initial ? "initial_on" : "manual_on_base", request);
+            }
+            id(publish_feedback).execute();
           }
 
           if (!id(command_pending)) return;
-          if (id(command_phase) == 0) {
+          if (id(command_phase) == 0 && id(mirror_on) != id(command_target)) {
             id(xm319_touch_output).turn_on();
             id(command_phase) = 1;
             id(pulse_started) = now;
-            ESP_LOGI("mirror", "COMMAND #%u TOUCH=ON pulse_ms=200", (unsigned)id(command_number));
+            ESP_LOGI("mirror", "COMMAND #%u GPIO5 HIGH pulse_ms=200", (unsigned)id(command_number));
             return;
           }
           if (id(command_phase) == 1) {
             if (now - id(pulse_started) < 200) return;
             id(xm319_touch_output).turn_off();
             id(command_phase) = 2;
-            ESP_LOGI("mirror", "COMMAND #%u TOUCH=OFF awaiting_feedback", (unsigned)id(command_number));
+            ESP_LOGI("mirror", "COMMAND #%u GPIO5 LOW pulse_elapsed=%u ms awaiting_feedback",
+                     (unsigned)id(command_number), (unsigned)(now - id(pulse_started)));
             return;
           }
           const bool success = id(mirror_known) && id(mirror_on) == id(command_target);
           const bool timeout = now - id(command_started) >= 2200;
           if (success || timeout) {
             if (success) {
+              if (id(command_phase) == 0) {
+                ESP_LOGI("mirror", "COMMAND #%u GPIO5 pulse skipped: target already confirmed",
+                         (unsigned)id(command_number));
+              }
               ESP_LOGI("mirror", "COMMAND #%u SUCCESS target=%s before=%s after=%s latency_ms=%u warm_high=%.2f%% cold_high=%.2f%%",
                        (unsigned)id(command_number), id(command_target) ? "ON" : "OFF",
                        id(command_before) ? "ON" : "OFF", id(mirror_on) ? "ON" : "OFF",
@@ -216,6 +354,10 @@ interval:
                        (unsigned)id(command_number), id(command_target) ? "ON" : "OFF",
                        id(command_before) ? "ON" : "OFF", id(mirror_on) ? "ON" : "OFF",
                        (unsigned)(now - id(command_started)), warm_high, cold_high);
+              if (id(command_target) && id(mirror_known) && !id(mirror_on)) {
+                id(reset_to_base).execute("on_timeout_confirmed_off", id(command_number));
+                id(publish_feedback).execute();
+              }
             }
             id(command_pending) = false;
             id(command_phase) = 0;

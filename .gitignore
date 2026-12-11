@@ -9,4 +9,5 @@
 !yandex_smart_home.yaml
 !packages/
 !packages/helpers.yaml
+!packages/mirror.yaml
 !/esphome/

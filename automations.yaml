@@ -691,5 +691,5 @@
     input:
       motion_entity: binary_sensor.movement_sensor_occupancy
       light_target:
-        entity_id: light.sanuzel_mirror_controller_mini_podsvetka_zerkala
+        entity_id: light.mirror_backlight
       no_motion_wait: 360
